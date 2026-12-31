@@ -15,3 +15,15 @@ Email requires RESEND_API_KEY, MAIL_FROM and OUTREACH_RECIPIENTS (comma separate
 ## Verification
 
 Run python -m unittest -v with TEST_DATABASE_URL pointing to a disposable PostgreSQL database. The integration test creates and removes an isolated schema. The simulation uses invented rewards and a fixed random seed. Measure actual results on a representative cohort before claiming better outcomes.
+
+## Accounts and tools
+
+Register over HTTPS for a 12-hour session. The database stores password hashes and session token digests. Signing out revokes that session. Guest browser keys retain access to old guest cases. Only signed-in outcomes update the shared policy. Self-registration does not verify organizational membership. Quotas use the server-observed address and account identifier. Configure trusted proxy handling for your ingress before increasing traffic.
+
+Research queries use Crossref and may use OpenAlex. Private memory searches up to 100 successful cases in the same area for the same owner using token overlap and a small synonym dictionary. The optional OpenAI Responses planner needs OPENAI_API_KEY, with PLANNER_MODEL as an optional override. When enabled, signed-in users opt in per case. Its output is advisory text. Approved email recipients receive the result including any generated plan. Local plans remain available during provider outages.
+
+## SMS evaluation
+
+The derived sms.json weights use the SMS Spam Collection by Tiago Almeida and José Hidalgo, UCI Machine Learning Repository, https://doi.org/10.24432/C5CC84 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). The classifier hashes words, aggregates document frequencies and compares their smoothed class frequencies. Run python sms.py PATH_TO_UCI_ZIP to regenerate. The evaluation removes exact duplicates after case and whitespace normalization. Similar templates may still appear on both sides. Smoothing was adjusted after an initial evaluation and the split was reshuffled. Treat these numbers as development results. Spam labels cannot establish whether an offer is fraudulent.
+
+Run python benchmark.py PATH_TO_UCI_ZIP with TEST_DATABASE_URL on a disposable local PostgreSQL instance. This uses Flask test clients with distinct simulated addresses and a temporary schema, submits the messages then processes the queue. It excludes TLS, public hosting and third-party service latency.

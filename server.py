@@ -1,4 +1,3 @@
-import hashlib
 import os
 import secrets
 from pathlib import Path
@@ -6,10 +5,12 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request, send_file
 
 from database import connect, pool
+from identity import auth, limit, owner
 from learning import VERSION, choose, features, learn
 from outreach import permitted
 
 app = Flask(__name__)
+app.register_blueprint(auth)
 app.config["MAX_CONTENT_LENGTH"] = 8192
 areas = [
     "Scams",
@@ -48,11 +49,24 @@ def setup():
         db.execute(Path(__file__).with_name("upgrade.sql").read_text())
 
 
-def owner():
-    token = request.headers.get("Authorization", "")
-    if len(token) != 64:
-        abort(401)
-    return hashlib.sha256(token.encode()).hexdigest()
+@app.after_request
+def protect(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+    )
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.errorhandler(429)
+def throttled(error):
+    return jsonify(error="Too many requests. Retry in a minute."), 429
+
+
+@app.errorhandler(401)
+def unauthorized(error):
+    return jsonify(error="Sign in again or sign out to return to guest mode."), 401
 
 
 @app.get("/")
@@ -75,11 +89,19 @@ def health():
 @app.route("/api/cases", methods=["GET", "POST"])
 def cases():
     user = owner()
+    if request.method == "POST":
+        limit("submit:" + user, 30 if user.startswith("account-") else 8)
+        limit("network:" + str(request.remote_addr), 180)
     with connect() as db:
         if request.method == "POST":
             data = request.get_json()
             if not isinstance(data, dict) or data.get("area") not in areas:
                 abort(400)
+            use_ai = data.get("ai") is True
+            if use_ai and (
+                not os.getenv("OPENAI_API_KEY") or not user.startswith("account-")
+            ):
+                abort(403)
             details = data.get("details")
             if (
                 not isinstance(details, str)
@@ -113,7 +135,11 @@ def cases():
                 if existing:
                     return snapshot(db, user)
             if recipient:
-                if not permitted(recipient) or data.get("consent") is not True:
+                if (
+                    not user.startswith("account-")
+                    or not permitted(recipient)
+                    or data.get("consent") is not True
+                ):
                     return jsonify(
                         error="Email unavailable for this address. Check the approved recipients and sender configuration."
                     ), 400
@@ -132,7 +158,7 @@ def cases():
             choice, score, probability = choose(rows, features(amount, details))
             db.execute(
                 """INSERT INTO cases(owner,area,details,amount,action,recipient,stop_key,
-                         prediction,propensity,policy,request_key) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                         prediction,propensity,policy,request_key,use_ai) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (
                     user,
                     data["area"],
@@ -145,6 +171,7 @@ def cases():
                     probability,
                     VERSION,
                     request_key or None,
+                    use_ai,
                 ),
             )
         return snapshot(db, user)
@@ -162,7 +189,13 @@ def snapshot(db, user):
     ).fetchall()
     stats = db.execute("""SELECT area,action,samples,evaluated,
           squared_error/nullif(evaluated,0) AS brier FROM model ORDER BY area,action""").fetchall()
-    return jsonify(records=records[:25], stats=stats, more=len(records) > 25)
+    return jsonify(
+        signedIn=user.startswith("account-"),
+        ai=bool(os.getenv("OPENAI_API_KEY")),
+        records=records[:25],
+        stats=stats,
+        more=len(records) > 25,
+    )
 
 
 @app.post("/api/outcome/<int:case_id>")
@@ -170,15 +203,18 @@ def outcome(case_id):
     data = request.get_json()
     if not isinstance(data, dict) or type(data.get("success")) is not bool:
         abort(400)
+    user = owner()
+    limit("feedback:" + user, 60)
     with connect() as db:
         case = db.execute(
             """UPDATE cases SET success=%s,learned_at=now() WHERE id=%s AND owner=%s
             AND stage>0 AND success IS NULL RETURNING area,action,amount,details,prediction,policy""",
-            (data["success"], case_id, owner()),
+            (data["success"], case_id, user),
         ).fetchone()
         if not case:
             abort(409)
-        learn(db, case, data["success"])
+        if user.startswith("account-"):
+            learn(db, case, data["success"])
         if not data["success"] and case["policy"] != "second-attempt":
             db.execute(
                 """INSERT INTO cases(owner,area,details,amount,action,policy)

@@ -41,6 +41,8 @@ async function sync(path="/api/cases",body){
       pendingBody=''
     }
     more=data.more
+    get("identity").textContent=data.signedIn?"Signed in · Account settings":"Guest · Sign in or register"
+    get("aiLabel").style.display=data.ai&&data.signedIn?"block":"none"
     records=data.records
     stats=data.stats
     render()
@@ -116,11 +118,21 @@ function render(){
     }
   }
 }
+get("login").onsubmit=async event=>{
+  event.preventDefault()
+  const response=await fetch("/api/auth/"+event.submitter.value,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({username:get("username").value,password:get("password").value})
+  })
+  if(response.ok)location.reload()
+  else get("status").textContent=(await response.json()).error||"Sign in failed"
+}
 area.onchange=render
 get("report").onsubmit=async event=>{
   event.preventDefault()
   const details=get("details").value.trim()
-  if(details && await sync("/api/cases",{details,area:area.value,number:get("number").value,recipient:get("recipient").value,consent:get("consent").checked})){
+  if(details && await sync("/api/cases",{details,area:area.value,number:get("number").value,ai:get("ai").checked,recipient:get("recipient").value,consent:get("consent").checked})){
+    get("ai").checked=false
     get("recipient").value=""
     get("consent").checked=false
     get("details").value=""

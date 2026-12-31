@@ -4,6 +4,7 @@ import time
 from actions import action
 from database import connect
 from outreach import deliver
+from planner import plan
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +31,7 @@ def tick():
 def process(db, case):
     result = case["result"]
     if case["stage"] == 0 and not result:
-        try:
-            result = action(case)
-        except (OSError, ValueError, KeyError):
-            result = "Search unavailable. Try the manual search link."
+        result = plan(db, case, action)
     status = case["mail_status"]
     if case["recipient"] and (
         not status or status.startswith("Accepted") or status == "Retrying"

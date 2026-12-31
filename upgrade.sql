@@ -10,3 +10,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS submission ON cases(owner,request_key);
 CREATE INDEX IF NOT EXISTS timeline ON cases(owner,id DESC);
 CREATE INDEX IF NOT EXISTS pending ON cases(due,id) WHERE success IS NULL AND stage<4 AND failures<5;
 CREATE INDEX IF NOT EXISTS delivery ON cases(recipient,created) WHERE recipient IS NOT NULL;
+CREATE TABLE IF NOT EXISTS accounts (
+    username text PRIMARY KEY, identity text UNIQUE NOT NULL, password_hash text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    digest text PRIMARY KEY, identity text REFERENCES accounts(identity), expires timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quotas (
+    bucket text PRIMARY KEY, expires timestamptz NOT NULL, used integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS quota_expiry ON quotas(expires);
+CREATE INDEX IF NOT EXISTS memory_lookup ON cases(owner,area,id DESC) WHERE success IS TRUE;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS use_ai boolean DEFAULT false;

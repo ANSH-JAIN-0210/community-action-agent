@@ -26,7 +26,25 @@ class DatabaseTest(unittest.TestCase):
                 ):
                     setup()
                     setup()
-                    self.exercise()
+                    with app.test_client() as client:
+                        account = {
+                            "username": "pilot",
+                            "password": secrets.token_hex(16),
+                        }
+                        self.assertEqual(
+                            client.post("/api/auth/register", json=account).status_code,
+                            200,
+                        )
+                        self.assertTrue(client.get("/api/cases").json["signedIn"])
+                        client.post("/api/auth/logout", json={})
+                        self.assertEqual(client.get("/api/cases").status_code, 401)
+                        self.assertEqual(
+                            client.post("/api/auth/login", json=account).status_code,
+                            200,
+                        )
+                        self.cookie = client.get_cookie("__Host-community").value
+                    with patch("server.limit"):
+                        self.exercise()
             finally:
                 pool().close()
                 pool.cache_clear()
@@ -38,6 +56,7 @@ class DatabaseTest(unittest.TestCase):
 
         def submit(i):
             with app.test_client() as client:
+                client.set_cookie("__Host-community", self.cookie)
                 response = client.post(
                     "/api/cases",
                     headers={**headers, "Idempotency-Key": str(i)},
@@ -64,9 +83,11 @@ class DatabaseTest(unittest.TestCase):
                 ]
             self.assertEqual(len(ids), 100)
             with app.test_client() as client:
+                client.set_cookie("__Host-community", self.cookie)
                 page = client.get("/api/cases", headers=headers).json
                 self.assertEqual(len(page["records"]), 25)
                 self.assertTrue(page["more"])
+                client.delete_cookie("__Host-community")
                 self.assertFalse(
                     client.get("/api/cases", headers=other).json["records"]
                 )
@@ -81,6 +102,7 @@ class DatabaseTest(unittest.TestCase):
 
             def outcome(i):
                 with app.test_client() as client:
+                    client.set_cookie("__Host-community", self.cookie)
                     return client.post(
                         "/api/outcome/" + str(i),
                         headers=headers,
