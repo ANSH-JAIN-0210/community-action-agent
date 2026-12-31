@@ -2,15 +2,16 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Common Ground | Community action</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;padding:5vw;max-width:1100px;background:#f5f4ed;color:#183b34;font:16px/1.5 system-ui}header{font-weight:bold;letter-spacing:2px;color:#437568}h1{font:clamp(36px,6vw,68px) Georgia;margin:20px 0}main{display:grid;grid-template-columns:1fr 1fr;gap:26px}article,form{background:white;padding:24px;border-radius:16px;margin-bottom:16px;overflow-wrap:anywhere}label,select,input,textarea{display:block;width:100%;margin:10px 0}input,select,textarea,button{font:inherit;padding:10px;border:1px solid #b6ccc5;border-radius:8px}button{background:#145844;color:white;cursor:pointer;margin:4px}button+button{background:#754428}small{color:#52665f}h2,h3{margin:0 0 10px}output{display:block;padding:15px;background:#e2f2e7;border-radius:10px;margin:16px 0}@media(max-width:700px){main{display:block}}
+*{box-sizing:border-box}p{white-space:pre-line}body{margin:auto;padding:5vw;max-width:1100px;background:#f5f4ed;color:#183b34;font:16px/1.5 system-ui}header{font-weight:bold;letter-spacing:2px;color:#437568}h1{font:clamp(36px,6vw,68px) Georgia;margin:20px 0}main{display:grid;grid-template-columns:1fr 1fr;gap:26px}article,form{background:white;padding:24px;border-radius:16px;margin-bottom:16px;overflow-wrap:anywhere}label,select,input,textarea{display:block;width:100%;margin:10px 0}input,select,textarea,button{font:inherit;padding:10px;border:1px solid #b6ccc5;border-radius:8px}button{background:#145844;color:white;cursor:pointer;margin:4px}button+button{background:#754428}small{color:#52665f}h2,h3{margin:0 0 10px}output{display:block;padding:15px;background:#e2f2e7;border-radius:10px;margin:16px 0}@media(max-width:700px){main{display:block}}
 </style>
 <header>● COMMON GROUND</header><h1>What needs fixing?</h1>
-<p>Get a next step, track the result and teach the agent what works. Cases stay in this browser.</p>
+<p>Get a next step, track the result and teach the agent what works. Cases are stored on the server. This browser holds your access key. Research queries go to OpenAlex. Avoid sensitive details. <strong id="status"></strong></p>
 <main><section><form id="report"><h2>New case</h2>
 <label>Area<select id="area"></select></label>
 <label id="prompt"></label><textarea id="details" required maxlength="1500" aria-labelledby="prompt"></textarea>
 <label id="metric"></label><input id="number" aria-labelledby="metric" type="number" min="0" step="any" required>
 <button>Plan action</button></form>
-<article><h2>Learning history</h2><div id="history"></div><small>Each action starts with one assumed success and one failure. Your results update its ranking. Every fifth case tests the less-used action.</small></article></section>
+<article><h2>Learning history</h2><div id="history"></div><small>The model learns from reported outcomes across users and explores alternatives on 20% of cases.</small></article></section>
 <section><h2>Case tracker</h2><div id="cases"></div></section></main>
 <script src="agent.js"></script><script src="ui.js"></script></html>
+
