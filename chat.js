@@ -5,6 +5,7 @@ if (!location.hostname.endsWith("github.io")) {
   const question = document.getElementById("question")
   const ask = document.getElementById("ask")
   const clear = document.getElementById("clear")
+  const model = document.getElementById('model')
   let engine
   let history = []
   const preferences = new Map()
@@ -52,7 +53,7 @@ if (!location.hostname.endsWith("github.io")) {
     const url = URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:"text/javascript"}))
     try {
       const runtime = await import(url)
-      return await runtime.CreateMLCEngine("Qwen2.5-0.5B-Instruct-q4f32_1-MLC",{
+      return await runtime.CreateMLCEngine("Qwen2.5-"+model.value+"-Instruct-q4f32_1-MLC",{
         initProgressCallback: progress => {statusLine.textContent = progress.text}
       })
     } finally {
@@ -63,7 +64,8 @@ if (!location.hostname.endsWith("github.io")) {
     event.preventDefault()
     const text = question.value.trim()
     if (!text || ask.disabled) return
-    ask.disabled = clear.disabled = true
+    model.disabled = ask.disabled = clear.disabled = true
+    question.readOnly = true
     statusLine.textContent = "Preparing local response…"
     try {
       engine ??= await loadEngine()
@@ -81,12 +83,25 @@ if (!location.hostname.endsWith("github.io")) {
       history.push(message,{role:"assistant",content:output.textContent})
       question.value = ""
       ask.textContent = "Send"
-      statusLine.textContent = "Qwen2.5 0.5B · Local session · Recent context only"
+      statusLine.textContent = "Qwen2.5 "+model.value+" · Local session · Recent context only"
     } catch(error) {
       console.error(error)
       statusLine.textContent = error.message.startsWith("WebGPU") ? error.message : "Local chat failed. Check connectivity and GPU memory, then retry."
     } finally {
-      ask.disabled = clear.disabled = false
+      model.disabled = ask.disabled = clear.disabled = false
+      question.readOnly = false
+    }
+  }
+  model.onchange = async () => {
+    const previous = engine
+    engine = undefined
+    ask.disabled = true
+    try {
+      await previous?.unload()
+    } finally {
+      statusLine.textContent = "Next message loads Qwen2.5 "+model.value+". Larger models may require several GB."
+      ask.disabled = false
+      ask.textContent = "Load model and chat"
     }
   }
   clear.onclick = () => {

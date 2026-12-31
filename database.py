@@ -8,7 +8,7 @@ from psycopg_pool import ConnectionPool
 @lru_cache
 def pool():
     return ConnectionPool(
-        os.environ["DATABASE_URL"],
+        os.getenv("PRIMARY_DATABASE_URL") or os.environ["DATABASE_URL"],
         open=True,
         min_size=1,
         max_size=int(os.getenv("DB_POOL_SIZE", "6")),

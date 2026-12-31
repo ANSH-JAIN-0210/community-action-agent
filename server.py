@@ -262,6 +262,10 @@ def stop(key):
 
 if __name__ == "__main__":
     setup()
+    if os.getenv("PRIMARY_DATABASE_URL") and os.getenv("MIGRATE_FROM_RENDER") == "1":
+        from migrate import transfer
+
+        transfer(os.environ["DATABASE_URL"], os.environ["PRIMARY_DATABASE_URL"])
     pool().close()
     pool.cache_clear()
     os.execvp(

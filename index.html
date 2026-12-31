@@ -14,7 +14,12 @@
 <small>Guest cases stay separate. Sign in to contribute feedback to the shared model.</small></form></details>
 <form id="conversation">
 <h2>Private chat</h2>
-<small id="engine">Runs on this device with WebGPU. The first use downloads model files of several hundred MB. Messages stay in this tab.</small>
+<label>On-device model<select id="model">
+<option value="0.5B">Qwen2.5 0.5B · Compact</option>
+<option value="1.5B">Qwen2.5 1.5B · Standard</option>
+<option value="7B">Qwen2.5 7B · High memory</option>
+</select></label>
+<small id="engine">Runs on this device with WebGPU. The first use downloads model files of several hundred MB to several GB depending on model size. Messages stay in this tab.</small>
 <div id="messages" aria-live="polite" style="max-height:50vh;overflow:auto"></div>
 <textarea id="question" rows="3" maxlength="1400" aria-label="Chat message" placeholder="Ask a question or describe a problem"></textarea>
 <button id="ask">Load model and chat</button>
