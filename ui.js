@@ -12,13 +12,21 @@ localStorage.agentToken=token
 let records=[], stats=[]
 const area=get("area")
 for(const name of Object.keys(workflows)) area.add(new Option(name))
-let busy=false
+let busy=false, more=false, cursor='', pages=[], pendingKey='', pendingBody=''
 async function sync(path="/api/cases",body){
   if(busy)return false
   busy=true
   try{
     const options={headers:{Authorization:token,"Content-Type":"application/json"}}
     if(body){options.method="POST";options.body=JSON.stringify(body)}
+    if(body && path==="/api/cases"){
+      if(pendingBody!==options.body){
+        pendingBody=options.body
+        pendingKey=crypto.randomUUID()
+      }
+      options.headers["Idempotency-Key"]=pendingKey
+    }
+    if(!body && cursor)path+="?before="+cursor
     let response=await fetch(path,options)
     if(!response.ok){
       const failure=await response.json()
@@ -27,6 +35,12 @@ async function sync(path="/api/cases",body){
     }
     if(path.includes("outcome")) response=await fetch("/api/cases",{headers:options.headers})
     const data=await response.json()
+    if(body){
+      cursor=''
+      pages=[]
+      pendingBody=''
+    }
+    more=data.more
     records=data.records
     stats=data.stats
     render()
@@ -46,6 +60,7 @@ function render(){
   for(const row of stats.filter(r=>r.area===area.value)){
     const line=document.createElement("p")
     line.textContent=flow[row.action]+" · "+row.samples+" shared outcomes"
+    if(row.evaluated)line.textContent+=" · Prediction error (Brier) "+row.brier.toFixed(3)+" across "+row.evaluated+" predictions. Lower is better."
     get("history").append(line)
   }
   const list=get("cases")
@@ -61,6 +76,8 @@ function render(){
     show("h3",record.area+" · "+new Date(record.created).toLocaleDateString())
     show("div",record.details)
     show("small",workflow[1]+" — "+record.amount)
+    if(record.policy==="second-attempt")show("small","Alternative plan · in-app only")
+    if(record.policy==="context-1")show("div",record.propensity<0.5?"Exploring an alternative":"Top ranked for this context")
     show("output",workflow[record.action])
     show("p",record.result||"Action queued")
     if(record.recipient)show("p",record.recipient+" · "+(record.mail_status||"Email queued"))
@@ -70,7 +87,9 @@ function render(){
       link.textContent="Search Google Scholar"
       card.append(link)
     }
-    if(record.success===null){
+    if(record.failures>=5)show("p","Processing paused after repeated errors.")
+    if(record.success===null && record.stage>0){
+      if(record.policy!=="second-attempt")show("small","Unresolved starts one alternative plan without email.")
       if(record.stage>1)show("h3","Follow-up "+(record.stage-1)+" of 3")
       show("p",workflow[4]+"?")
       for(const success of [true,false]){
@@ -79,8 +98,22 @@ function render(){
         button.onclick=()=>sync("/api/outcome/"+record.id,{success})
         card.append(button)
       }
-    }else show("p",record.success?"Achieved":"Unresolved")
+    }else if(record.success!==null)show("p",record.success?"Achieved":"Unresolved")
     list.append(card)
+  }
+  if(pages.length || more){
+    for(const back of [true,false]){
+      const button=document.createElement("button")
+      button.textContent=back?"Newer":"Older"
+      button.disabled=back?!pages.length:!more
+      button.onclick=()=>{
+        if(busy)return
+        if(back)cursor=pages.pop()
+        else{pages.push(cursor);cursor=records.at(-1).id}
+        sync()
+      }
+      list.append(button)
+    }
   }
 }
 area.onchange=render

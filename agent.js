@@ -24,17 +24,3 @@ const workflows = {
     "Search OpenAlex for a recent systematic review and check its inclusion criteria.",
     "Search Google Scholar for a primary study and check its methods against your question.","Evidence applied"]
 }
-function rank(records, area) {
-  const past = records.filter(c => c.area === area)
-  const stats = [2,3].map(action => {
-    const results = past.filter(c => c.action === action && c.success !== undefined)
-    const wins = results.filter(c => c.success).length
-    return {action, wins, total:results.length, score:(wins+1)/(results.length+2)}
-  })
-  const explore = past.length % 5 === 4
-  const best = stats.slice().sort((a,b) => explore ? a.total-b.total : b.score-a.score)[0]
-  return {stats, action:best.action}
-}
-function warnings(message) {
-  return message.match(/\b(?:otp|upi pin|registration fee|advance payment|deposit|urgent|guaranteed income|processing fee)\b/gi) || []
-}
