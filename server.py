@@ -1,4 +1,5 @@
 import os
+from outreach import permitted, deliver
 import math
 import hashlib
 import secrets
@@ -28,6 +29,10 @@ def setup():
         db.execute("""CREATE TABLE IF NOT EXISTS model(
           area text, action int, weights float8[], samples int default 0,
           primary key(area,action))""")
+        db.execute("""ALTER TABLE cases ADD COLUMN IF NOT EXISTS recipient text,
+            ADD COLUMN IF NOT EXISTS stop_key text,
+            ADD COLUMN IF NOT EXISTS mail_status text,
+            ADD COLUMN IF NOT EXISTS attempts int default 0""")
         for area in areas:
             for action in (2,3):
                 db.execute("INSERT INTO model VALUES(%s,%s,ARRAY[0,0],0) ON CONFLICT DO NOTHING",(area,action))
@@ -80,11 +85,22 @@ def cases():
                 abort(400)
             if not 0<=amount<=1e12 or (data["area"]=="Education" and amount>100):
                 abort(400)
+            recipient = data.get("recipient","")
+            if not isinstance(recipient,str):
+                abort(400)
+            recipient = recipient.strip().lower()
+            if recipient:
+                if not permitted(recipient) or data.get("consent") is not True:
+                    return jsonify(error="Email unavailable for this address. Check the approved recipients and sender configuration."),400
+                db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",(recipient,))
+                count = db.execute("SELECT count(*) AS n FROM cases WHERE recipient=%s AND created>now()-interval '24 hours'",(recipient,)).fetchone()
+                if count["n"]>=2:
+                    return jsonify(error="Daily outreach limit reached for this address."),429
             rows = db.execute("SELECT * FROM model WHERE area=%s ORDER BY action",(data["area"],)).fetchall()
             choice = secrets.choice(rows) if secrets.randbelow(5)==0 else max(rows,key=lambda r:predict(r["weights"],amount))
-            db.execute("INSERT INTO cases(owner,area,details,amount,action) VALUES(%s,%s,%s,%s,%s)",
-                       (user,data["area"],details,amount,choice["action"]))
-        records = db.execute("SELECT id,area,details,amount,action,success,created,stage,result FROM cases WHERE owner=%s ORDER BY id DESC",(user,)).fetchall()
+            db.execute("INSERT INTO cases(owner,area,details,amount,action,recipient,stop_key) VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                       (user,data["area"],details,amount,choice["action"],recipient or None,secrets.token_hex(32)))
+        records = db.execute("SELECT id,area,details,amount,action,success,created,stage,result,recipient,mail_status FROM cases WHERE owner=%s ORDER BY id DESC",(user,)).fetchall()
         stats = db.execute("SELECT area,action,samples,weights FROM model").fetchall()
         return jsonify(records=records,stats=stats)
 
@@ -125,6 +141,15 @@ def action(case):
             "Civic":"Repair request draft: Please inspect this issue and provide a ticket number. ",
             "Accessibility":"Support request draft: Please provide an accessible way to complete this task. "}[area]+case["details"]
 
+@app.route("/stop/<key>",methods=["GET","POST"])
+def stop(key):
+    if request.method=="GET":
+        return '<form method="post"><button>Stop email reminders for this case</button></form>'
+    with connect() as db:
+        if not db.execute("UPDATE cases SET mail_status='Stopped' WHERE stop_key=%s AND recipient IS NOT NULL",(key,)).rowcount:
+            abort(404)
+    return "Email reminders stopped."
+
 def tick():
     with connect() as db:
         case = db.execute("""SELECT * FROM cases WHERE success IS NULL AND stage<4 AND due<=now()
@@ -137,8 +162,16 @@ def tick():
                 result = action(case)
             except (OSError,ValueError,KeyError):
                 result = "Search unavailable. Try the manual search link."
-        db.execute("""UPDATE cases SET result=%s,stage=stage+1,due=now()+interval '24 hours'
-                      WHERE id=%s""",(result,case["id"]))
+        status = case["mail_status"]
+        if case["recipient"] and (not status or status.startswith("Accepted") or status=="Retrying"):
+            status = deliver(case,result)
+            if status is None and case["attempts"]<2:
+                db.execute("""UPDATE cases SET result=%s,attempts=attempts+1,mail_status='Retrying',
+                    due=now()+interval '15 minutes' WHERE id=%s""",(result,case["id"]))
+                return True
+            status = status or "Email failed"
+        db.execute("""UPDATE cases SET result=%s,stage=stage+1,due=now()+interval '24 hours',
+                     mail_status=%s,attempts=0 WHERE id=%s""",(result,status,case["id"]))
         return True
 
 def worker():

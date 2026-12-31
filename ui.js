@@ -20,7 +20,11 @@ async function sync(path="/api/cases",body){
     const options={headers:{Authorization:token,"Content-Type":"application/json"}}
     if(body){options.method="POST";options.body=JSON.stringify(body)}
     let response=await fetch(path,options)
-    if(!response.ok) throw Error()
+    if(!response.ok){
+      const failure=await response.json()
+      get("status").textContent=failure.error||"Unable to save"
+      return false
+    }
     if(path.includes("outcome")) response=await fetch("/api/cases",{headers:options.headers})
     const data=await response.json()
     records=data.records
@@ -59,6 +63,7 @@ function render(){
     show("small",workflow[1]+" — "+record.amount)
     show("output",workflow[record.action])
     show("p",record.result||"Action queued")
+    if(record.recipient)show("p",record.recipient+" · "+(record.mail_status||"Email queued"))
     if(record.area==="Research"){
       const link=document.createElement("a")
       link.href="https://scholar.google.com/scholar?q="+encodeURIComponent(record.details)
@@ -82,7 +87,9 @@ area.onchange=render
 get("report").onsubmit=async event=>{
   event.preventDefault()
   const details=get("details").value.trim()
-  if(details && await sync("/api/cases",{details,area:area.value,number:get("number").value})){
+  if(details && await sync("/api/cases",{details,area:area.value,number:get("number").value,recipient:get("recipient").value,consent:get("consent").checked})){
+    get("recipient").value=""
+    get("consent").checked=false
     get("details").value=""
     get("number").value=""
   }
