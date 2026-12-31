@@ -87,7 +87,15 @@ class DatabaseTest(unittest.TestCase):
                 page = client.get("/api/cases", headers=headers).json
                 self.assertEqual(len(page["records"]), 25)
                 self.assertTrue(page["more"])
+                events = client.get("/api/events/" + str(ids[0])).json
+                self.assertTrue(
+                    {"created", "processed"}.issubset({row["event"] for row in events})
+                )
+
                 client.delete_cookie("__Host-community")
+                self.assertEqual(
+                    client.get("/api/events/" + str(ids[0]), headers=other).json, []
+                )
                 self.assertFalse(
                     client.get("/api/cases", headers=other).json["records"]
                 )

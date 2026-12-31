@@ -30,6 +30,7 @@ async function sync(path="/api/cases",body){
     let response=await fetch(path,options)
     if(!response.ok){
       const failure=await response.json()
+      get("sso").hidden=!failure.sso
       get("status").textContent=failure.error||"Unable to save"
       return false
     }
@@ -41,6 +42,7 @@ async function sync(path="/api/cases",body){
       pendingBody=''
     }
     more=data.more
+    get("sso").hidden=!data.sso
     get("identity").textContent=data.signedIn?"Signed in · Account settings":"Guest · Sign in or register"
     get("aiLabel").style.display=data.ai&&data.signedIn?"block":"none"
     records=data.records
@@ -101,6 +103,21 @@ function render(){
         card.append(button)
       }
     }else if(record.success!==null)show("p",record.success?"Achieved":"Unresolved")
+    const events=document.createElement("details")
+    const summary=document.createElement("summary")
+    summary.textContent="Activity"
+    events.append(summary)
+    events.ontoggle=async()=>{
+      if(!events.open || events.children.length>1)return
+      const response=await fetch("/api/events/"+record.id,{headers:{Authorization:token}})
+      if(!response.ok)return
+      for(const event of await response.json()){
+        const line=document.createElement("p")
+        line.textContent=new Date(event.recorded).toLocaleString()+" - "+event.event
+        events.append(line)
+      }
+    }
+    card.append(events)
     list.append(card)
   }
   if(pages.length || more){
@@ -141,5 +158,6 @@ get("report").onsubmit=async event=>{
 }
 render()
 sync()
-setInterval(()=>sync(),15000)
+setInterval(()=>{if(!document.hidden && records.some(r=>r.success===null && r.stage===0))sync()},15000)
+setInterval(()=>{if(!document.hidden && records.some(r=>r.success===null && r.stage>0))sync()},300000)
 }

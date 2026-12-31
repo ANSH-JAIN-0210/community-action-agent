@@ -22,3 +22,20 @@ CREATE TABLE IF NOT EXISTS quotas (
 CREATE INDEX IF NOT EXISTS quota_expiry ON quotas(expires);
 CREATE INDEX IF NOT EXISTS memory_lookup ON cases(owner,area,id DESC) WHERE success IS TRUE;
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS use_ai boolean DEFAULT false;
+CREATE TABLE IF NOT EXISTS activity (
+  event_id bigint generated always as identity primary key,
+  recorded timestamptz default now(), case_id bigint, event text, stage integer
+);
+CREATE INDEX IF NOT EXISTS activity_case ON activity(case_id,event_id);
+CREATE OR REPLACE FUNCTION record_case_event() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ INSERT INTO activity(case_id,event,stage) VALUES (NEW.id,
+ CASE WHEN TG_OP='INSERT' THEN 'created'
+      WHEN NEW.success IS DISTINCT FROM OLD.success THEN 'outcome'
+      WHEN NEW.failures IS DISTINCT FROM OLD.failures THEN 'failed'
+      WHEN NEW.stage IS DISTINCT FROM OLD.stage THEN 'processed'
+      ELSE 'delivery' END,NEW.stage);
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS case_events ON cases;
+CREATE TRIGGER case_events AFTER INSERT OR UPDATE ON cases FOR EACH ROW EXECUTE FUNCTION record_case_event();

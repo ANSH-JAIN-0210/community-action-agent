@@ -6,11 +6,21 @@
 </style>
 <header>● COMMON GROUND</header><h1>What needs fixing?</h1>
 <p>Get a next step, track the result and teach the agent what works. Cases are stored on the server. This browser holds your access key. Research queries go to Crossref and may go to OpenAlex. Avoid sensitive details. <strong id="status"></strong></p>
+<a hidden id="sso" href="/sso">Sign in with your organization</a>
 <details><summary id="identity">Account access</summary>
 <form id="login"><label>Username<input id="username" autocomplete="username"></label>
 <label>Password<input type="password" id="password" autocomplete="current-password"></label>
 <button value="login">Sign in</button><button value="register">Register</button><button value="logout">Sign out</button>
 <small>Guest cases stay separate. Sign in to contribute feedback to the shared model.</small></form></details>
+<form id="conversation">
+<h2>Private chat</h2>
+<small id="engine">Runs on this device with WebGPU. The first use downloads model files of several hundred MB. Messages stay in this tab.</small>
+<div id="messages" aria-live="polite" style="max-height:50vh;overflow:auto"></div>
+<textarea id="question" rows="3" maxlength="1400" aria-label="Chat message" placeholder="Ask a question or describe a problem"></textarea>
+<button id="ask">Load model and chat</button>
+<button type="button" id="transfer">Use message in a case</button>
+<button type="button" id="clear">Clear chat</button>
+</form>
 <main><section><form id="report"><h2>New case</h2>
 <label>Area<select id="area"></select></label>
 <label id="prompt"></label><textarea id="details" required maxlength="1500" aria-labelledby="prompt"></textarea>
@@ -21,5 +31,5 @@
 <button>Plan action</button></form>
 <article><h2>Learning history</h2><div id="history"></div><small>The model learns from reported outcomes across users and explores alternatives on 20% of cases.</small></article></section>
 <section><h2>Case tracker</h2><div id="cases"></div></section></main>
-<script src="agent.js"></script><script src="ui.js"></script></html>
+<script src="agent.js"></script><script src="ui.js"></script><script src="chat.js"></script></html>
 

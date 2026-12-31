@@ -1,11 +1,12 @@
 import logging
-import time
+from threading import Event
 
 from actions import action
 from database import connect
 from outreach import deliver
 from planner import plan
 
+wake = Event()
 logger = logging.getLogger(__name__)
 
 
@@ -54,13 +55,17 @@ def process(db, case):
 
 
 def worker():
+    delay = 5
     while True:
         try:
             if tick():
+                delay = 5
                 continue
         except Exception:
             logger.exception("Database unavailable, retrying")
-        time.sleep(5)
+        wake.wait(delay)
+        wake.clear()
+        delay = min(90, delay * 2)
 
 
 if __name__ == "__main__":

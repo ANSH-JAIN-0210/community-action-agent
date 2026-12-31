@@ -1,4 +1,5 @@
 import hashlib
+import os
 import re
 import secrets
 
@@ -61,6 +62,8 @@ def account(mode):
         response = jsonify(ok=True)
         response.delete_cookie("__Host-community", secure=True, path="/")
         return response
+    if os.getenv("REQUIRE_SSO") == "1":
+        return jsonify(error="Use your organization login."), 403
     if mode not in ("register", "login"):
         abort(404)
     limit("auth:" + str(request.remote_addr), 12)

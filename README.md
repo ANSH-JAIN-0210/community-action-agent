@@ -27,3 +27,26 @@ Research queries use Crossref and may use OpenAlex. Private memory searches up t
 The derived sms.json weights use the SMS Spam Collection by Tiago Almeida and José Hidalgo, UCI Machine Learning Repository, https://doi.org/10.24432/C5CC84 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). The classifier hashes words, aggregates document frequencies and compares their smoothed class frequencies. Run python sms.py PATH_TO_UCI_ZIP to regenerate. The evaluation removes exact duplicates after case and whitespace normalization. Similar templates may still appear on both sides. Smoothing was adjusted after an initial evaluation and the split was reshuffled. Treat these numbers as development results. Spam labels cannot establish whether an offer is fraudulent.
 
 Run python benchmark.py PATH_TO_UCI_ZIP with TEST_DATABASE_URL on a disposable local PostgreSQL instance. This uses Flask test clients with distinct simulated addresses and a temporary schema, submits the messages then processes the queue. It excludes TLS, public hosting and third-party service latency.
+
+## Local chat and identity
+
+Chat downloads Qwen2.5 0.5B Instruct using WebLLM 0.2.79. WebGPU is required. The browser caches weights and sends no messages to the application until a user transfers a draft and submits a case. The current tab uses the last four messages with truncation. A two-choice bandit adapts short versus explanatory prompts separately for questions and tasks. Clearing chat resets its preferences. Model weights stay fixed.
+
+For optional organization login, configure OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, SESSION_SECRET and PUBLIC_ORIGIN. Register /sso/callback on the public origin. OIDC_DOMAIN restricts verified email domains. Set REQUIRE_SSO=1 only after testing the provider. Existing guest cases remain associated with their original key. The activity table records processing, failure, delivery and feedback events. It has no tamper-proof retention guarantee.
+
+## Public input replay
+
+Run python replay.py ../work/public --download with Python 3.12 and the project dependencies. It tests both strategies for each record. Public APIs change. The 2026-12-31 run used 1,021 records and 2,042 action calls. Research uses a simulated outage for bulk replay and a separate live Crossref lookup. These tests check handling of real inputs and basic output properties. They do not measure resolution rates.
+
+| Area | Input source | Records and transformation |
+|---|---|---|
+| Scams | UCI SMS Spam Collection | 100 messages |
+| Employment | NYC Open Data kpav-sd4t | 100 job titles and agencies |
+| Education | Paulo Cortez, UCI Student Performance, https://doi.org/10.24432/C5TG7T | 395 first math grades converted from 20 points to percentages |
+| Food | NYC Open Data if26-z6xq | 100 food scrap drop-off sites, composting only |
+| Civic | NYC Open Data erm2-nwe9 | 100 closed 311 records with elapsed days |
+| Energy | Luis Candanedo, UCI Appliances Energy Prediction, https://doi.org/10.24432/C5VC8G | 136 complete days summed to kWh |
+| Accessibility | Microsoft VS Code public issue tracker | 40 accessibility issue titles with pull requests excluded |
+| Research | Crossref Works | 50 climate adaptation paper titles |
+
+Where no count was available, replay passed zero as a placeholder. Exact source requests appear in replay.py. UCI inputs are used under CC BY 4.0. Raw records stay outside the repository.

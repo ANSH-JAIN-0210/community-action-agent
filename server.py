@@ -5,12 +5,14 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request, send_file
 
 from database import connect, pool
+from enterprise import configure
 from identity import auth, limit, owner
 from learning import VERSION, choose, features, learn
 from outreach import permitted
 
 app = Flask(__name__)
 app.register_blueprint(auth)
+sso_enabled = configure(app)
 app.config["MAX_CONTENT_LENGTH"] = 8192
 areas = [
     "Scams",
@@ -51,9 +53,13 @@ def setup():
 
 @app.after_request
 def protect(response):
+    if request.method == "POST" and response.status_code < 300:
+        from worker import wake
+
+        wake.set()
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
     )
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -74,9 +80,21 @@ def home():
     return send_file("index.html")
 
 
-@app.get("/<any(agent.js,ui.js):script>")
+@app.get("/<any(agent.js,ui.js,chat.js):script>")
 def scripts(script):
     return send_file(script)
+
+
+@app.get("/api/events/<int:case_id>")
+def events(case_id):
+    user = owner()
+    with connect() as db:
+        rows = db.execute(
+            """SELECT recorded,event,a.stage FROM activity a JOIN cases c ON c.id=a.case_id
+           WHERE c.owner=%s AND c.id=%s ORDER BY event_id DESC LIMIT 30""",
+            (user, case_id),
+        ).fetchall()
+    return jsonify(rows)
 
 
 @app.get("/health")
@@ -89,6 +107,8 @@ def health():
 @app.route("/api/cases", methods=["GET", "POST"])
 def cases():
     user = owner()
+    if os.getenv("REQUIRE_SSO") == "1" and not user.startswith("account-sso-"):
+        return jsonify(error="Organization login required.", sso=sso_enabled), 403
     if request.method == "POST":
         limit("submit:" + user, 30 if user.startswith("account-") else 8)
         limit("network:" + str(request.remote_addr), 180)
@@ -190,6 +210,7 @@ def snapshot(db, user):
     stats = db.execute("""SELECT area,action,samples,evaluated,
           squared_error/nullif(evaluated,0) AS brier FROM model ORDER BY area,action""").fetchall()
     return jsonify(
+        sso=sso_enabled,
         signedIn=user.startswith("account-"),
         ai=bool(os.getenv("OPENAI_API_KEY")),
         records=records[:25],
@@ -204,6 +225,8 @@ def outcome(case_id):
     if not isinstance(data, dict) or type(data.get("success")) is not bool:
         abort(400)
     user = owner()
+    if os.getenv("REQUIRE_SSO") == "1" and not user.startswith("account-sso-"):
+        return jsonify(error="Organization login required.", sso=sso_enabled), 403
     limit("feedback:" + user, 60)
     with connect() as db:
         case = db.execute(

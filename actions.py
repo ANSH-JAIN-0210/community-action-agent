@@ -5,6 +5,12 @@ import urllib.request
 
 def action(case):
     area, amount = case["area"], case["amount"]
+    if area == "Food" and case["details"].lower().startswith("food scraps:"):
+        return (
+            "Composting only. Confirm hours and accepted materials before visiting "
+            + case["details"][12:].strip()
+            + ". Keep edible surplus separate."
+        )
     if case["action"] == 3:
         if area == "Research":
             return (
